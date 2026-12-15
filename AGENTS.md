@@ -20,8 +20,8 @@ that architecture unless the user explicitly approves a migration.
   files: user interface.
 - `Tests/`: dependency-free executable tests.
 - `.github/workflows/check.yml`: pull-request verification.
-- `.github/workflows/release.yml`: semver-tagged production release.
-- `.github/workflows/dev-release.yml`: signed development release from `main`.
+- There are no release workflows yet: Flowstate has no signing or
+  notarization setup. Releases are built locally with `make dmg`.
 
 ## Working rules
 
