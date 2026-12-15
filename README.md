@@ -8,6 +8,14 @@
   Free, open-source voice dictation for macOS. Hold a key, talk, and polished text appears wherever your cursor is.
 </p>
 
+<p align="center">
+  <a href="https://github.com/RheaPatel/flowstate/releases/latest/download/Flowstate.dmg"><img src="https://img.shields.io/badge/Download_for_macOS-Flowstate.dmg-1f1f1f?style=for-the-badge&logo=apple&logoColor=white" alt="Download Flowstate for macOS"></a>
+</p>
+
+<p align="center">
+  <sub>macOS 13 or later · <a href="https://github.com/RheaPatel/flowstate/releases">All releases</a></sub>
+</p>
+
 ---
 
 ## Overview
@@ -27,7 +35,7 @@ Prefer the original notch indicator? Settings → Flow Bar & Overlay → Menu ba
 
 ## Quick start
 
-1. Build it (see below) or download a release from [Releases](https://github.com/RheaPatel/flowstate/releases).
+1. [Download Flowstate.dmg](https://github.com/RheaPatel/flowstate/releases/latest/download/Flowstate.dmg), open it and drag Flowstate to Applications. The first time you open it, macOS blocks it because it isn't notarized by Apple: go to System Settings → Privacy & Security and click **Open Anyway**. Or build it yourself (see below).
 2. Get a free API key from [groq.com](https://groq.com/).
 3. Follow onboarding, then hold `Fn` to talk, or tap `Command-Fn` to start and stop.
 
@@ -61,7 +69,7 @@ Flowstate checks GitHub Releases once a day for a newer version and offers it ab
 
 ```bash
 make dmg VERSION=0.2.0     # universal release build, writes build/Flowstate.dmg
-gh release create v0.2.0 build/Flowstate.dmg --title "Flowstate 0.2.0" --notes "What changed"
+gh release create v0.2.0 build/Flowstate.dmg -R RheaPatel/flowstate --title "Flowstate 0.2.0" --notes "What changed"
 ```
 
 The tag must be `v` plus the same version. Before installing an update, Flowstate checks that the downloaded app is signed with the same certificate as the running copy and refuses it otherwise. Keep using the same "Flowstate Dev" certificate for every release; if you switch certificates, people have to download the new version by hand once.
