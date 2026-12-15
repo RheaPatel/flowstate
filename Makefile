@@ -44,6 +44,14 @@ YAML_FILES = $(shell find .github -type f \( -name '*.yml' -o -name '*.yaml' \) 
 RESOURCES = $(CONTENTS)/Resources
 ARCH ?= $(shell uname -m)
 
+# Release version, e.g. `make dmg VERSION=0.2.0`. Only a version given on the
+# command line counts, so a stray VERSION in the shell environment cannot turn
+# a dev build into a release build.
+ifeq ($(origin VERSION),environment)
+VERSION :=
+endif
+DMG_ARCH ?= universal
+
 # Pick the icon source based on which bundle we are building. Dev builds get
 # a distinct hammer-on-waveform icon so a developer's dock shows at a glance
 # which Flowstate they are running when both are installed side by side.
@@ -96,6 +104,11 @@ endif
 	@plutil -replace NSAudioCaptureUsageDescription -string "$(APP_NAME) records your Mac's audio during meetings you take notes on, so other people on the call are transcribed too." "$(CONTENTS)/Info.plist"
 	@plutil -replace NSSpeechRecognitionUsageDescription -string "$(APP_NAME) needs speech recognition to convert your voice to text." "$(CONTENTS)/Info.plist"
 	@plutil -replace NSAccessibilityUsageDescription -string "$(APP_NAME) needs accessibility access to detect the text cursor position and paste transcribed text." "$(CONTENTS)/Info.plist"
+ifneq ($(strip $(VERSION)),)
+	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" "$(CONTENTS)/Info.plist"
+	@plutil -replace CFBundleVersion -string "$(VERSION)" "$(CONTENTS)/Info.plist"
+	@plutil -replace FlowstateBuildTag -string "v$(VERSION)" "$(CONTENTS)/Info.plist"
+endif
 	@codesign --force --options runtime --sign "$(CODESIGN_IDENTITY)" --entitlements Flowstate.entitlements "$(APP_BUNDLE)"
 	@echo "Built $(APP_BUNDLE)"
 
@@ -155,30 +168,18 @@ $(ICON_ICNS): $(ICON_SOURCE)
 	@rm -rf $(BUILD_DIR)/AppIcon.iconset
 	@echo "Generated $@"
 
-dmg: all
+dmg:
+	@echo "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "Usage: make dmg VERSION=x.y.z (for example VERSION=0.2.0)"; exit 1; }
+	@rm -f "$(APP_EXECUTABLE)"
+	@$(MAKE) all VERSION="$(VERSION)" ARCH="$(DMG_ARCH)"
 	@rm -f "$(BUILD_DIR)/$(APP_NAME).dmg"
-	@rm -rf $(BUILD_DIR)/dmg-staging
-	@mkdir -p $(BUILD_DIR)/dmg-staging
-	@cp -R "$(APP_BUNDLE)" $(BUILD_DIR)/dmg-staging/
-	@osascript -e 'tell application "Finder" to make alias file to POSIX file "/Applications" at POSIX file "'"$$(cd $(BUILD_DIR)/dmg-staging && pwd)"'"'
-	@ALIAS=$$(find $(BUILD_DIR)/dmg-staging -maxdepth 1 -not -name '*.app' -not -name '.DS_Store' -type f | head -1) && mv "$$ALIAS" "$(BUILD_DIR)/dmg-staging/Applications"
-	@fileicon set "$(BUILD_DIR)/dmg-staging/Applications" /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/ApplicationsFolderIcon.icns
-	@echo "Creating DMG..."
-	@create-dmg \
-		--volname "$(APP_NAME)" \
-		--volicon "$(ICON_ICNS)" \
-		--background "Resources/dmg-background.tiff" \
-		--window-pos 200 120 \
-		--window-size 660 400 \
-		--icon-size 128 \
-		--icon "$(APP_NAME).app" 180 170 \
-		--hide-extension "$(APP_NAME).app" \
-		--icon "Applications" 480 170 \
-		--no-internet-enable \
-		"$(BUILD_DIR)/$(APP_NAME).dmg" \
-		"$(BUILD_DIR)/dmg-staging"
-	@rm -rf $(BUILD_DIR)/dmg-staging
-	@echo "Created $(BUILD_DIR)/$(APP_NAME).dmg"
+	@rm -rf "$(BUILD_DIR)/dmg-staging"
+	@mkdir -p "$(BUILD_DIR)/dmg-staging"
+	@cp -R "$(APP_BUNDLE)" "$(BUILD_DIR)/dmg-staging/"
+	@ln -s /Applications "$(BUILD_DIR)/dmg-staging/Applications"
+	@hdiutil create -volname "$(APP_NAME)" -srcfolder "$(BUILD_DIR)/dmg-staging" -ov -format UDZO "$(BUILD_DIR)/$(APP_NAME).dmg" > /dev/null
+	@rm -rf "$(BUILD_DIR)/dmg-staging"
+	@echo "Created $(BUILD_DIR)/$(APP_NAME).dmg (v$(VERSION))"
 
 codesign-dmg: dmg
 	codesign --force --sign "$(CODESIGN_IDENTITY)" "$(BUILD_DIR)/$(APP_NAME).dmg"

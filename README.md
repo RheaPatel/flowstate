@@ -55,6 +55,17 @@ tccutil reset Accessibility com.rheapatel.flowstate
 
 Then click **Open Settings** in Flowstate and turn the switch on yourself. macOS ignores automated clicks on privacy switches.
 
+### Releasing an update
+
+Flowstate checks GitHub Releases once a day for a newer version and offers it about 3 days after it's published. Only release builds check: `make` alone produces a dev build that never checks on its own.
+
+```bash
+make dmg VERSION=0.2.0     # universal release build, writes build/Flowstate.dmg
+gh release create v0.2.0 build/Flowstate.dmg --title "Flowstate 0.2.0" --notes "What changed"
+```
+
+The tag must be `v` plus the same version. Before installing an update, Flowstate checks that the downloaded app is signed with the same certificate as the running copy and refuses it otherwise. Keep using the same "Flowstate Dev" certificate for every release; if you switch certificates, people have to download the new version by hand once.
+
 ## Features
 
 - **Meeting notes:** when Zoom, Meet, Teams, FaceTime or Slack starts using your mic, Flowstate offers to take notes. A side panel shows your own notes and a live transcript (you vs. others). When the call ends, AI combines both into a summary with key points, decisions and action items. Other people are captured through your Mac's audio (macOS 14.2+, System Audio Recording permission, never Screen Recording). Audio is never saved; meetings stay on your Mac.

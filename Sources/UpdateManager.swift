@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import Security
 
 // MARK: - Data Models
 
@@ -116,6 +117,51 @@ private struct SemanticRelease {
     let releaseDateString: String
 }
 
+// MARK: - Update Signature Verification
+
+enum UpdateSignatureError: Error, Equatable {
+    /// This copy of Flowstate has no usable signature to compare against.
+    case runningAppUnsigned
+    /// The downloaded app is unsigned, tampered with, or signed by someone else.
+    case signatureRejected(OSStatus)
+}
+
+/// Checks that a downloaded update was signed by the same developer as the
+/// running app before it is allowed to replace it.
+enum UpdateSignatureVerifier {
+    /// The running app's designated requirement: its bundle identifier plus
+    /// the certificate that signed it.
+    static func runningAppRequirement() -> SecRequirement? {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess else { return nil }
+        return requirement
+    }
+
+    static func verify(appAt url: URL, satisfies requirement: SecRequirement) throws {
+        var staticCode: SecStaticCode?
+        let createStatus = SecStaticCodeCreateWithPath(url as CFURL, [], &staticCode)
+        guard createStatus == errSecSuccess, let staticCode else {
+            throw UpdateSignatureError.signatureRejected(createStatus)
+        }
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
+        let status = SecStaticCodeCheckValidityWithErrors(staticCode, flags, requirement, nil)
+        guard status == errSecSuccess else {
+            throw UpdateSignatureError.signatureRejected(status)
+        }
+    }
+
+    static func verifyMatchesRunningApp(appAt url: URL) throws {
+        guard let requirement = runningAppRequirement() else {
+            throw UpdateSignatureError.runningAppUnsigned
+        }
+        try verify(appAt: url, satisfies: requirement)
+    }
+}
+
 // MARK: - Update Status
 
 enum UpdateStatus: Equatable {
@@ -169,7 +215,7 @@ final class UpdateManager: ObservableObject {
 
     private let releasesURL = URL(string: "https://api.github.com/repos/RheaPatel/flowstate/releases?per_page=100")!
     private let stabilityBufferDays: TimeInterval = 3
-    private let checkIntervalSeconds: TimeInterval = 7 * 24 * 60 * 60 // 7 days
+    private let checkIntervalSeconds: TimeInterval = 24 * 60 * 60 // 1 day
     private let postTranscriptionReminderInterval: TimeInterval = 24 * 60 * 60 // 1 day
     private var periodicTimer: Timer?
     private var activeDownloadTask: Task<Void, Never>?
@@ -832,6 +878,18 @@ final class UpdateManager: ObservableObject {
             try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
             let stagedApp = stagingDir.appendingPathComponent(appBundle.lastPathComponent)
             try fm.copyItem(at: appBundle, to: stagedApp)
+
+// Only install an app signed by the same developer as this one.
+do {
+    try await Task.detached {
+        try UpdateSignatureVerifier.verifyMatchesRunningApp(appAt: stagedApp)
+    }.value
+} catch {
+    updateStatus = .error("The downloaded update isn't signed by Flowstate's developer, so it wasn't installed.")
+    try? fm.removeItem(at: stagingDir)
+    try? fm.removeItem(at: tempDir)
+    return
+}
 
             // Clean up DMG (detach happens in defer above, delete temp dir)
             try? fm.removeItem(at: tempDir)
