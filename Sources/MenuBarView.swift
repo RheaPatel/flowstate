@@ -112,6 +112,10 @@ struct MenuBarView: View {
 
             Divider()
 
+            Button("Open \(AppName.displayName)") {
+                NotificationCenter.default.post(name: .showHub, object: nil)
+            }
+
             // Manual toggle
             Button(appState.isRecording ? "Stop Recording" : "Start Dictating") {
                 appState.toggleRecording()
@@ -171,6 +175,11 @@ struct MenuBarView: View {
                     }
 
                     Divider()
+                }
+
+                Button("See All in \(AppName.displayName)") {
+                    HubRouter.shared.section = .home
+                    NotificationCenter.default.post(name: .showHub, object: nil)
                 }
 
                 Button("Open Run Log") {

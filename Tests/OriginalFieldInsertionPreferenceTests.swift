@@ -2,7 +2,7 @@ import Foundation
 
 enum OriginalFieldInsertionPreferenceTests {
     static func run() {
-        let suite = "FreeFlowTests.OriginalFieldInsertion.\(UUID().uuidString)"
+        let suite = "FlowstateTests.OriginalFieldInsertion.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
 

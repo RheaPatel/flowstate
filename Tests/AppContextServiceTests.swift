@@ -16,7 +16,7 @@ enum AppContextServiceTests {
     }
 
     private static func testDesktopFallbackPreferencePersistence() {
-        let suiteName = "FreeFlowTests.DesktopFallback.\(UUID().uuidString)"
+        let suiteName = "FlowstateTests.DesktopFallback.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 

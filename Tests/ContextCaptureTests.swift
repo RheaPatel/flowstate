@@ -33,7 +33,7 @@ final class TestContextService {
 
 enum ContextCaptureTests {
     @MainActor static func run() async {
-        let suite = "FreeFlowTests.ContextCapture.\(UUID().uuidString)"
+        let suite = "FlowstateTests.ContextCapture.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
 

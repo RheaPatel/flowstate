@@ -2,7 +2,7 @@ import Foundation
 
 enum ShortcutCleanupPreferenceTests {
     static func run() {
-        let suite = "FreeFlowTests.ShortcutCleanup.\(UUID().uuidString)"
+        let suite = "FlowstateTests.ShortcutCleanup.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
 

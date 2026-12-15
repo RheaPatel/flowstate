@@ -1,45 +1,54 @@
 <p align="center">
-  <img src="Resources/AppIcon-Source.png" width="128" height="128" alt="FreeFlow icon">
+  <img src="Resources/AppIcon-Source.png" width="128" height="128" alt="Flowstate icon">
 </p>
 
-<h1 align="center">FreeFlow</h1>
+<h1 align="center">Flowstate</h1>
 
 <p align="center">
-  Free and open source alternative to <a href="https://wisprflow.ai">Wispr Flow</a>, <a href="https://superwhisper.com">Superwhisper</a>, and <a href="https://monologue.to">Monologue</a>.
-</p>
-
-<p align="center">
-  <a href="https://github.com/zachlatta/freeflow/releases/latest/download/FreeFlow.dmg"><b>⬇ Download FreeFlow.dmg</b></a><br>
-  <sub>Works on all Macs (Apple Silicon + Intel)</sub>
+  Free, open-source voice dictation for macOS. Hold a key, talk, and polished text appears wherever your cursor is.
 </p>
 
 ---
 
-<p align="center">
-  <img src="Resources/demo.gif" alt="FreeFlow demo" width="600">
-</p>
-
-<p align="center">
-  <i>Thank you to <a href="https://github.com/marcbodea">@marcbodea</a> for maintaining FreeFlow!</i>
-</p>
-
 ## Overview
 
-FreeFlow is a free Mac dictation app inspired by [Wispr Flow](https://wisprflow.ai/), [Superwhisper](https://superwhisper.com/), and [Monologue](https://www.monologue.to/). It gives you fast AI transcription, context-aware cleanup, and voice-driven text editing without a monthly subscription.
+Flowstate turns speech into clean, ready-to-send writing in any app. It removes filler words, fixes punctuation, spells names from your dictionary correctly, and pastes the result at your cursor. You bring your own API key (Groq's free tier works well), so there's no subscription and no Flowstate server.
 
-## Quick Start
+## What it looks like
 
-1. Download the app from above or [click here](https://github.com/zachlatta/freeflow/releases/latest/download/FreeFlow.dmg)
-2. Get a free Groq API key from [groq.com](https://groq.com/)
-3. Hold `Fn` to talk, or tap `Command-Fn` to start and stop dictation, and have whatever you say pasted into the current text field
+- **The Flow bar.** A tiny pill rests at the bottom of your screen. Hover it to see your shortcut, click it to start hands-free dictation. While you talk it grows into a live waveform; while it thinks, the dots ripple. In hands-free mode it shows ✕ (cancel) and ■ (finish and paste).
+- **Home.** A greeting, your streak, words dictated and time saved, plus every dictation grouped by day with one-click copy.
+- **Dictionary.** Names, jargon and acronyms Flowstate should always spell right.
+- **Snippets.** Say a trigger phrase ("my calendar link") and Flowstate pastes the full text instantly.
+- **Style.** Tune the cleanup prompt: tone, formatting and instructions.
+- **Settings.** Shortcuts, microphone, providers, edit mode and more, in a sheet over the main window.
+
+Prefer the original notch indicator? Settings → Flow Bar & Overlay → Menu bar.
+
+## Quick start
+
+1. Build it (see below) or download a release from [Releases](https://github.com/RheaPatel/flowstate/releases).
+2. Get a free API key from [groq.com](https://groq.com/).
+3. Follow onboarding, then hold `Fn` to talk, or tap `Command-Fn` to start and stop.
+
+## Building
+
+Requires macOS 13+ and Xcode command line tools. No Xcode project, no packages: just `swiftc` and Make.
+
+```bash
+make ARCH="$(uname -m)" CODESIGN_IDENTITY=-   # ad-hoc signed build in build/Flowstate Dev.app
+open "build/Flowstate Dev.app"
+make check                                     # type-check, tests, plist/YAML validation
+```
+
+Ad-hoc signing changes the app's identity on every rebuild, so macOS may ask for Accessibility and Microphone permission again. For day-to-day development, create a self-signed "Flowstate Dev" code-signing certificate in Keychain Access and run plain `make`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Features
 
-- **Custom shortcuts:** Customize both hold-to-talk and toggle dictation shortcuts. If your toggle shortcut extends your hold shortcut, you can start in hold mode and press the extra modifier keys to latch into tap mode without stopping the recording. You can also turn on double-tapping the hold shortcut to lock recording, then press it again to stop. Each shortcut can inherit the global Preserve exact wording setting or override it with exact wording or cleanup. The choice is fixed when recording starts; Output Language and Edit Mode retain their existing behavior.
-- **Context-aware cleanup:** FreeFlow can read nearby app context so names, terms, and phrases are spelled correctly when you dictate into email, terminals, docs, and other apps.
-- **Original-field insertion (opt in):** Enable **Insert into the original field** in Settings → General → Text insertion to keep dictation tied to its starting field when switching windows. This is off by default and applies to new dictations; otherwise dictation pastes into the currently focused field. Changed or unavailable fields and unconfirmed writes leave the transcript available through Paste Again rather than risking a misplaced or duplicate paste. Paste fallback, or Enter when an editor loses background focus, may briefly activate the original app before restoring your previous focus.
-- **Custom vocabulary:** Add names, jargon, and project-specific words that FreeFlow should preserve during cleanup.
-- **OpenAI-compatible providers:** Use Groq by default, or configure a custom model and API URL in settings.
+- **Custom shortcuts:** hold-to-talk and toggle shortcuts, plus double-tap to lock recording.
+- **Context-aware cleanup:** reads nearby app context so names and terms come out right.
+- **Edit mode:** highlight text and say how to change it ("make this shorter").
+- **OpenAI-compatible providers:** Groq by default, or any OpenAI-compatible API, including local models.
 
 ## Edit Mode
 
@@ -47,7 +56,7 @@ Edit Mode lets you highlight existing text and transform it with a spoken instru
 
 ## Privacy
 
-There is no FreeFlow server, so FreeFlow does not store or retain your data. The only information that leaves your computer are API calls to your configured transcription and LLM provider.
+There is no Flowstate server, so Flowstate does not store or retain your data. History, your dictionary and snippets stay on your Mac. The only information that leaves your computer are API calls to your configured transcription and LLM provider.
 
 ## Custom Cleanup
 
@@ -79,19 +88,19 @@ Then your response would be ONLY the cleaned up text, so here your response is O
 
 ## Using a Local Model
 
-FreeFlow can use OpenAI-compatible local or self-hosted providers instead of Groq. In settings, configure the API base URL and model IDs for your local LLM provider, such as Ollama, LM Studio, or another OpenAI-compatible server. If your transcription backend uses a different endpoint from your LLM backend, set the transcription API URL separately.
+Flowstate can use OpenAI-compatible local or self-hosted providers instead of Groq. In settings, configure the API base URL and model IDs for your local LLM provider, such as Ollama, LM Studio, or another OpenAI-compatible server. If your transcription backend uses a different endpoint from your LLM backend, set the transcription API URL separately.
 
 Local models are often slower than hosted providers, especially on cold start, long recordings, or busy hardware.
 
 <details>
   <summary>Configure longer timeouts for local models</summary>
 
-  FreeFlow keeps the default network timeout at 20 seconds, but you can extend it with macOS defaults:
+  Flowstate keeps the default network timeout at 20 seconds, but you can extend it with macOS defaults:
 
 ```bash
-defaults write com.zachlatta.freeflow transcription_timeout_seconds -float 120
-defaults write com.zachlatta.freeflow post_processing_timeout_seconds -float 120
-defaults write com.zachlatta.freeflow context_request_timeout_seconds -float 120
+defaults write com.rheapatel.flowstate transcription_timeout_seconds -float 120
+defaults write com.rheapatel.flowstate post_processing_timeout_seconds -float 120
+defaults write com.rheapatel.flowstate context_request_timeout_seconds -float 120
 ```
 
 The timeout keys are:
@@ -103,9 +112,9 @@ The timeout keys are:
 Only positive values are used. Remove a custom timeout to return to the 20-second default:
 
 ```bash
-defaults delete com.zachlatta.freeflow transcription_timeout_seconds
-defaults delete com.zachlatta.freeflow post_processing_timeout_seconds
-defaults delete com.zachlatta.freeflow context_request_timeout_seconds
+defaults delete com.rheapatel.flowstate transcription_timeout_seconds
+defaults delete com.rheapatel.flowstate post_processing_timeout_seconds
+defaults delete com.rheapatel.flowstate context_request_timeout_seconds
 ```
 
 </details>
@@ -114,6 +123,12 @@ defaults delete com.zachlatta.freeflow context_request_timeout_seconds
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up the project, build, test, and submit changes.
 
+## Credits
+
+Flowstate is a fork of [FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta and contributors. The transcription pipeline, context-aware cleanup, shortcuts and text insertion all come from FreeFlow; Flowstate adds the Flow bar, the Home / Dictionary / Snippets / Style window, and a redesigned onboarding.
+
+Flowstate is an independent project and is not affiliated with Wispr Flow.
+
 ## License
 
-Licensed under the MIT license.
+Licensed under the MIT license. See [LICENSE](LICENSE).

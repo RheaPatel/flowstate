@@ -103,6 +103,7 @@ struct SetupView: View {
     @State private var isCapturingCopyAgainShortcut = false
     @StateObject private var testHotkeyHarness = SetupTestHotkeyHarness()
     @AppStorage("use_compact_overlay") private var useCompactOverlay = true
+    @AppStorage(OverlayStylePreference.storageKey) private var overlayStyle = OverlayStylePreference.flowBar
 
     private let totalSteps: [SetupStep] = SetupStep.allCases
     private var isCapturingShortcut: Bool {
@@ -110,16 +111,20 @@ struct SetupView: View {
     }
 
     var body: some View {
+        HStack(spacing: 0) {
         VStack(spacing: 0) {
+            SetupProgressBar(current: currentStep.rawValue, total: totalSteps.count)
+                .padding(.horizontal, 40)
+                .padding(.top, 44)
+
             currentStepView
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 40)
-                .padding(.vertical, 32)
+                .padding(.vertical, 24)
 
-            Divider()
+            Rectangle().fill(FlowTheme.hairline).frame(height: 1)
 
             ZStack {
-                stepIndicator
 
                 HStack(alignment: .center) {
                     Group {
@@ -130,6 +135,7 @@ struct SetupView: View {
                                     currentStep = previousStep(currentStep)
                                 }
                             }
+                            .buttonStyle(FlowSetupButtonStyle(isPrimary: false))
                             .disabled(isValidatingKey)
                         }
                     }
@@ -188,9 +194,15 @@ struct SetupView: View {
                 }
             }
             .padding(20)
-            .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(width: 520, height: 680)
+        .frame(width: 540)
+        .background(FlowTheme.background)
+
+        SetupIllustrationPanel(symbol: illustrationSymbol, caption: illustrationCaption)
+        }
+        .frame(width: 980, height: 680)
+        .tint(FlowTheme.accent)
+        .buttonStyle(FlowSetupButtonStyle())
         .onAppear {
             apiDraft.present(appState.committedAPIConfiguration)
             isValidatingKey = false
@@ -269,122 +281,71 @@ struct SetupView: View {
     // MARK: - Steps
 
     var welcomeStep: some View {
-        VStack(spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 128, height: 128)
+        VStack(alignment: .leading, spacing: 18) {
+            Spacer(minLength: 0)
+            FlowLogoMark(size: 56)
 
-            VStack(spacing: 6) {
-                Text("Welcome to \(AppName.displayName)")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+            Text("Welcome to \(AppName.displayName)")
+                .font(FlowTheme.display(38))
 
-                Text("Dictate text anywhere on your Mac.\nHold to talk or tap to toggle dictation.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            Text("Speak naturally and get clean, ready-to-send text in any app. Hold a key, talk, let go. That's it.")
+                .font(.system(size: 15))
+                .foregroundStyle(FlowTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HowToRow(icon: "bolt.fill", text: "Up to 4x faster than typing")
+                HowToRow(icon: "sparkles", text: "Removes ums, fixes grammar and punctuation")
+                HowToRow(icon: "lock.fill", text: "Your API key, your data. No account, no servers")
             }
+            .padding(.top, 6)
 
-            VStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    AsyncImage(url: URL(string: "https://avatars.githubusercontent.com/u/992248")) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        default:
-                            Color.gray.opacity(0.2)
-                        }
-                    }
-                    .frame(width: 26, height: 26)
-                    .clipShape(Circle())
+            Spacer(minLength: 0)
 
-                    Button {
-                        openURL(freeflowRepoURL)
-                    } label: {
-                        Text("zachlatta/freeflow")
-                            .font(.system(.caption, design: .monospaced).weight(.medium))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.blue)
-
-                    Spacer()
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
-                            .font(.caption2)
-                        if githubCache.isLoading {
-                            ProgressView().scaleEffect(0.5)
-                        } else if let count = githubCache.starCount {
-                            Text("\(count.formatted()) \(count == 1 ? "star" : "stars")")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.yellow.opacity(0.14)))
-
-                    Button {
-                        openURL(freeflowRepoURL)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "star")
-                            Text("Star")
-                        }
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(Color.yellow.opacity(0.18)))
-                    }
-                    .buttonStyle(.plain)
+            HStack(spacing: 6) {
+                Text("Free and open source.")
+                Button("Built on FreeFlow") {
+                    openURL(freeflowRepoURL)
                 }
-
-                if !githubCache.recentContributors.isEmpty {
-                    Divider()
-                    HStack(spacing: 8) {
-                        HStack(spacing: -6) {
-                            ForEach(githubCache.recentContributors) { contributor in
-                                Button {
-                                    openURL(contributor.htmlUrl)
-                                } label: {
-                                    AsyncImage(url: contributor.avatarThumbnailUrl) { phase in
-                                        switch phase {
-                                        case .success(let image):
-                                            image.resizable().aspectRatio(contentMode: .fill)
-                                        default:
-                                            Color.gray.opacity(0.2)
-                                        }
-                                    }
-                                    .frame(width: 22, height: 22)
-                                    .clipShape(Circle())
-                                    .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text(contributor.login))
-                                .accessibilityHint(Text("Open contributor profile"))
-                            }
-                        }
-                        .clipped()
-                        Text("recent contributors")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .fixedSize()
-                        Spacer()
-                    }
-                    .clipped()
-                }
+                .buttonStyle(.link)
             }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
-            )
+            .font(.caption)
+            .foregroundStyle(FlowTheme.faint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
+    private var illustrationSymbol: String {
+        switch currentStep {
+        case .welcome: return "waveform"
+        case .apiKey: return "key.fill"
+        case .micPermission: return "mic.fill"
+        case .accessibility: return "hand.raised.fill"
+        case .screenRecording: return "macwindow"
+        case .holdShortcut, .toggleShortcut, .copyAgainShortcut: return "keyboard"
+        case .commandMode: return "pencil.line"
+        case .vocabulary: return "character.book.closed.fill"
+        case .launchAtLogin: return "power"
+        case .overlayStyle: return "capsule.fill"
+        case .testTranscription: return "mic.badge.plus"
+        case .ready: return "checkmark"
+        }
+    }
+
+    private var illustrationCaption: String {
+        switch currentStep {
+        case .welcome: return "Your voice, typed beautifully."
+        case .apiKey: return "Bring your own key. Groq's free tier works great."
+        case .micPermission: return "Only listens while you hold your shortcut."
+        case .accessibility: return "Lets \(AppName.displayName) paste right where your cursor is."
+        case .screenRecording: return "Reads nearby context so names come out right."
+        case .holdShortcut, .toggleShortcut, .copyAgainShortcut: return "Hold to talk, or tap to go hands-free."
+        case .commandMode: return "Highlight text, then say how to change it."
+        case .vocabulary: return "Teach it your names and jargon."
+        case .launchAtLogin: return "Always one keypress away."
+        case .overlayStyle: return "A tiny bar that comes alive when you talk."
+        case .testTranscription: return "Give it a try. Say anything."
+        case .ready: return "You're ready to flow."
         }
     }
 
@@ -395,11 +356,10 @@ struct SetupView: View {
             VStack(spacing: 20) {
                 Image(systemName: "key.fill")
                     .font(.system(size: 60))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(FlowTheme.accent)
 
                 Text("API Key")
-                    .font(.title)
-                    .fontWeight(.bold)
+                    .font(FlowTheme.display(28, weight: .medium))
 
                 Text("Enter an API key for your OpenAI-compatible provider. If you are not using Groq, expand the advanced provider settings and enter that provider's base URL and model IDs before continuing.")
                     .multilineTextAlignment(.center)
@@ -482,11 +442,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "mic.fill")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Microphone Access")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("\(AppName.displayName) needs access to your microphone to record audio for transcription.")
                 .multilineTextAlignment(.center)
@@ -496,7 +455,7 @@ struct SetupView: View {
             HStack {
                 Image(systemName: "mic.fill")
                     .frame(width: 24)
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(FlowTheme.accent)
                 Text("Microphone")
                 Spacer()
                 if micPermissionGranted {
@@ -521,11 +480,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "hand.raised.fill")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Accessibility Access")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("\(AppName.displayName) needs Accessibility access to paste transcribed text into your apps.")
                 .multilineTextAlignment(.center)
@@ -535,7 +493,7 @@ struct SetupView: View {
             HStack {
                 Image(systemName: "hand.raised.fill")
                     .frame(width: 24)
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(FlowTheme.accent)
                 Text("Accessibility")
                 Spacer()
                 if accessibilityGranted {
@@ -566,11 +524,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "camera.viewfinder")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Screen Recording")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("\(AppName.displayName) intelligently adapts the transcription to the current app you're working in (ex. spelling names in an email correctly).")
                 .multilineTextAlignment(.center)
@@ -586,7 +543,7 @@ struct SetupView: View {
             HStack {
                 Image(systemName: "camera.viewfinder")
                     .frame(width: 24)
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(FlowTheme.accent)
                 Text("Screen Recording")
                 Spacer()
                 if appState.hasScreenRecordingPermission {
@@ -617,11 +574,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "keyboard.fill")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Hold to Talk Shortcut")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("Choose the shortcut you want to hold while speaking.\nRelease it to stop unless you latch into tap mode later, or disable hold-to-talk entirely.")
                 .multilineTextAlignment(.center)
@@ -653,11 +609,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "switch.2")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Tap to Toggle Shortcut")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("Choose the shortcut you want to tap once to start dictating and tap again to stop.\nIf this shortcut becomes active while you are holding the hold shortcut, \(AppName.displayName) latches into tap mode. You can also disable tap-to-toggle entirely.")
                 .multilineTextAlignment(.center)
@@ -689,11 +644,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "doc.on.clipboard")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Paste Again Shortcut")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("Optional. Choose a shortcut to paste your last transcript again into the active text field, without opening the menu bar. Leave disabled if you do not want one.")
                 .multilineTextAlignment(.center)
@@ -724,11 +678,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "text.book.closed.fill")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Custom Vocabulary")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("Add words and phrases that should be preserved in post-processing.")
                 .multilineTextAlignment(.center)
@@ -759,11 +712,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "pencil")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Edit Mode")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("Transform selected text with a spoken instruction instead of dictating over it.")
                 .multilineTextAlignment(.center)
@@ -838,11 +790,10 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "sunrise.fill")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
             Text("Launch at Login")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("Start \(AppName.displayName) automatically when you log in so it's always ready.")
                 .multilineTextAlignment(.center)
@@ -852,7 +803,7 @@ struct SetupView: View {
             HStack {
                 Image(systemName: "sunrise.fill")
                     .frame(width: 24)
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(FlowTheme.accent)
                 Toggle("Launch \(AppName.displayName) at login", isOn: $appState.launchAtLogin)
             }
             .padding(12)
@@ -866,30 +817,32 @@ struct SetupView: View {
         VStack(spacing: 20) {
             Image(systemName: "rectangle.dashed")
                 .font(.system(size: 60))
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
 
-            Text("Recording overlay style")
-                .font(.title)
-                .fontWeight(.bold)
+            Text("Pick your recording indicator")
+                .font(FlowTheme.display(28, weight: .medium))
 
             Text("Choose how the recording indicator looks while \(AppName.displayName) is dictating. You can change this later in Settings.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(spacing: 10) {
-                OverlayStyleOptionRow(
-                    title: "Minimalist menu-bar overlay",
-                    subtitle: "Two slim wings flank the camera notch and stay inside the menu bar. Never covers app tabs or toolbars.",
-                    isMinimalist: true,
-                    selection: $useCompactOverlay
-                )
-                OverlayStyleOptionRow(
-                    title: "Drop-down pill",
-                    subtitle: "Single pill hangs below the menu bar during recording. Larger and more visible, but covers a thin strip of whatever app is active.",
-                    isMinimalist: false,
-                    selection: $useCompactOverlay
-                )
+            VStack(alignment: .leading, spacing: 12) {
+                OverlayStylePicker()
+                if overlayStyle == OverlayStylePreference.menuBar {
+                    OverlayStyleOptionRow(
+                        title: "Minimalist menu-bar overlay",
+                        subtitle: "Two slim wings flank the camera notch and stay inside the menu bar.",
+                        isMinimalist: true,
+                        selection: $useCompactOverlay
+                    )
+                    OverlayStyleOptionRow(
+                        title: "Drop-down pill",
+                        subtitle: "Single pill hangs below the menu bar during recording.",
+                        isMinimalist: false,
+                        selection: $useCompactOverlay
+                    )
+                }
             }
             .padding(.top, 6)
         }
@@ -920,13 +873,12 @@ struct SetupView: View {
                     VStack(spacing: 20) {
                         Image(systemName: "mic.fill")
                             .font(.system(size: 60))
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(FlowTheme.accent)
                             .scaleEffect(testMicPulsing ? 1.15 : 1.0)
                             .animation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true), value: testMicPulsing)
 
                         Text("Let's Try It Out!")
-                            .font(.title)
-                            .fontWeight(.bold)
+                            .font(FlowTheme.display(28, weight: .medium))
 
                         Text(testShortcutPrompt)
                             .font(.headline)
@@ -958,7 +910,7 @@ struct SetupView: View {
                         Text("Listening...")
                             .font(.title2)
                             .fontWeight(.semibold)
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(FlowTheme.accent)
                     }
 
                 case .transcribing:
@@ -1041,10 +993,9 @@ struct SetupView: View {
                 .foregroundStyle(.green)
 
             Text("You're All Set!")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(FlowTheme.display(28, weight: .medium))
 
-            Text("\(AppName.displayName) lives in your menu bar.")
+            Text("\(AppName.displayName) lives in your menu bar and the Flow bar at the bottom of your screen.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
 
@@ -1440,7 +1391,7 @@ class GitHubMetadataCache: ObservableObject {
 
     private var lastFetchDate: Date?
     private let cacheDuration: TimeInterval = 5 * 60 // 5 minutes
-    private let repoAPIURL = URL(string: "https://api.github.com/repos/zachlatta/freeflow")!
+    private let repoAPIURL = URL(string: "https://api.github.com/repos/RheaPatel/flowstate")!
 
     private init() {}
 
@@ -1463,7 +1414,7 @@ class GitHubMetadataCache: ObservableObject {
             if count > 0 {
                 let perPage = 100
                 let lastPage = max(1, Int(ceil(Double(count) / Double(perPage))))
-                let stargazersURL = URL(string: "https://api.github.com/repos/zachlatta/freeflow/stargazers?per_page=\(perPage)&page=\(lastPage)")!
+                let stargazersURL = URL(string: "https://api.github.com/repos/RheaPatel/flowstate/stargazers?per_page=\(perPage)&page=\(lastPage)")!
                 var request = URLRequest(url: stargazersURL)
                 request.setValue("application/vnd.github.v3.star+json", forHTTPHeaderField: "Accept")
                 let starredResult = try await URLSession.shared.data(for: request)
@@ -1475,7 +1426,7 @@ class GitHubMetadataCache: ObservableObject {
             }
 
             var contributors: [GitHubContributor] = []
-            let contributorsURL = URL(string: "https://api.github.com/repos/zachlatta/freeflow/contributors?per_page=15")!
+            let contributorsURL = URL(string: "https://api.github.com/repos/RheaPatel/flowstate/contributors?per_page=15")!
             do {
                 let contributorsResult = try await URLSession.shared.data(from: contributorsURL)
                 if let contribHTTP = contributorsResult.1 as? HTTPURLResponse,
@@ -1525,7 +1476,7 @@ struct HowToRow: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .frame(width: 24)
-                .foregroundStyle(.blue)
+                .foregroundStyle(FlowTheme.accent)
             Text(text)
                 .foregroundStyle(.secondary)
         }

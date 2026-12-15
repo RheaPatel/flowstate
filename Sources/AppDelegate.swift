@@ -3,7 +3,7 @@ import SwiftUI
 class AppDelegate: NSObject, NSApplicationDelegate {
     let appState = AppState()
     var setupWindow: NSWindow?
-    private var settingsWindow: NSWindow?
+    private var hubWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NetworkMonitor.shared.start()
@@ -20,12 +20,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             name: .showSettings,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleShowHub),
+            name: .showHub,
+            object: nil
+        )
 
         if !appState.hasCompletedSetup {
             showSetupWindow()
         } else {
             appState.startHotkeyMonitoring()
             appState.startAccessibilityPolling()
+            appState.overlayManager.setIdleBarEnabled(true)
             Task { @MainActor in
                 UpdateManager.shared.startPeriodicChecks()
             }
@@ -40,7 +47,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard appState.hasCompletedSetup else { return true }
         if !flag {
-            showSettingsWindow()
+            showHubWindow()
         }
         return true
     }
@@ -58,6 +65,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         appState.hasCompletedSetup = false
         appState.stopAccessibilityPolling()
         appState.stopHotkeyMonitoring()
+        appState.overlayManager.setIdleBarEnabled(false)
         showSetupWindow()
 
         // Restore prior state if the user closes the wizard without completing.
@@ -74,66 +82,70 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     self.appState.hasCompletedSetup = true
                     self.appState.startHotkeyMonitoring()
                     self.appState.startAccessibilityPolling()
-                    NSApp.setActivationPolicy(.accessory)
+                    self.appState.overlayManager.setIdleBarEnabled(true)
+                    if self.hubWindow == nil {
+                        NSApp.setActivationPolicy(.accessory)
+                    }
                 }
                 self.setupWindow = nil
             }
         }
     }
 
+    /// Settings live in a sheet over the main window, like the rest of the app.
     @objc private func handleShowSettings() {
-        showSettingsWindow()
+        showHubWindow()
+        HubRouter.shared.showsSettings = true
     }
 
-    private func showSettingsWindow() {
+    @objc private func handleShowHub() {
+        showHubWindow()
+    }
+
+    func showHubWindow() {
         NSApp.setActivationPolicy(.regular)
 
-        if let settingsWindow, settingsWindow.isVisible {
-            settingsWindow.makeKeyAndOrderFront(nil)
+        if let hubWindow {
+            hubWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
-        if settingsWindow == nil {
-            presentSettingsWindow()
-        } else {
-            settingsWindow?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-        }
-    }
-
-    private func presentSettingsWindow() {
-        let settingsView = SettingsView()
-            .environmentObject(appState)
-        let hostingView = NSHostingView(rootView: settingsView)
-
+        let hostingView = NSHostingView(rootView: HubView().environmentObject(appState))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 780, height: 540),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            contentRect: NSRect(x: 0, y: 0, width: 1080, height: 720),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = AppName.displayName
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = NSColor(red: 0.984, green: 0.976, blue: 0.961, alpha: 1)
         window.contentView = hostingView
+        window.minSize = NSSize(width: 900, height: 600)
         window.isReleasedWhenClosed = false
         window.center()
+        window.setFrameAutosaveName("FlowstateHubWindow")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        settingsWindow = window
+        hubWindow = window
 
         NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: window,
             queue: .main
         ) { [weak self] _ in
+            HubRouter.shared.showsSettings = false
             if self?.setupWindow == nil {
                 NSApp.setActivationPolicy(.accessory)
             }
-            self?.settingsWindow = nil
+            self?.hubWindow = nil
         }
     }
-
 
     func showSetupWindow() {
         NSApp.setActivationPolicy(.regular)
@@ -144,7 +156,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         .environmentObject(appState)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 680),
+            contentRect: NSRect(x: 0, y: 0, width: 980, height: 680),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -153,7 +165,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         window.contentView = NSHostingView(rootView: setupView)
-        window.minSize = NSSize(width: 520, height: 680)
+        window.minSize = NSSize(width: 980, height: 680)
+        window.titleVisibility = .hidden
+        window.appearance = NSAppearance(named: .aqua)
         window.center()
         window.makeKeyAndOrderFront(nil)
         window.isReleasedWhenClosed = false
@@ -169,6 +183,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         appState.startHotkeyMonitoring()
         appState.startAccessibilityPolling()
+        appState.overlayManager.setIdleBarEnabled(true)
         Task { @MainActor in
             UpdateManager.shared.startPeriodicChecks()
         }
@@ -176,5 +191,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if !AXIsProcessTrusted() {
             appState.showAccessibilityAlert()
         }
+
+        // Land on Home after onboarding so the new user sees where things live.
+        showHubWindow()
     }
 }

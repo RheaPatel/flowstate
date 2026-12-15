@@ -7,7 +7,7 @@ import ApplicationServices
 import ScreenCaptureKit
 import Carbon
 import os.log
-private let recordingLog = OSLog(subsystem: "com.zachlatta.freeflow", category: "Recording")
+private let recordingLog = OSLog(subsystem: "com.rheapatel.flowstate", category: "Recording")
 
 struct VoiceMacro: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
@@ -58,7 +58,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
 enum AppBuild {
     static var isDevBundle: Bool {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) == "FreeFlow Dev"
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) == "Flowstate Dev"
     }
 }
 
@@ -667,7 +667,7 @@ final class AppState: ObservableObject, @unchecked Sendable {
     private var activeRecordingTriggerMode: RecordingTriggerMode?
     private var activeTextInsertionTarget: AppTextInsertionTarget?
     private var insertionAccessibilityCancellable: AnyCancellable?
-    private let insertionAccessibilityQueue = DispatchQueue(label: "FreeFlow.insertion-accessibility", qos: .utility)
+    private let insertionAccessibilityQueue = DispatchQueue(label: "Flowstate.insertion-accessibility", qos: .utility)
     private var activeOriginalFieldInsertionEnabled = false
     private var textInsertionTargetID: UUID?
     private var currentSessionIntent: SessionIntent = .dictation
@@ -900,6 +900,19 @@ final class AppState: ObservableObject, @unchecked Sendable {
             DispatchQueue.main.async {
                 self?.handleUpdateOverlayPressed()
             }
+        }
+        overlayManager.onCancelButtonPressed = { [weak self] in
+            DispatchQueue.main.async {
+                self?.handleOverlayCancelButtonPressed()
+            }
+        }
+        overlayManager.onFlowBarActivated = { [weak self] in
+            DispatchQueue.main.async {
+                self?.handleFlowBarActivated()
+            }
+        }
+        overlayManager.hintProvider = { [weak self] in
+            self?.flowBarHint ?? .default
         }
 
         // Clear any stale recording flag left over from an unclean exit.
@@ -1202,7 +1215,7 @@ final class AppState: ObservableObject, @unchecked Sendable {
         return audioDir
     }
 
-    /// URL of the flag file written while FreeFlow is actively recording.
+    /// URL of the flag file written while Flowstate is actively recording.
     ///
     /// External tools (voice assistants, TTS barge-in pipelines, conversation
     /// apps) can poll this file to know when the user is dictating. The file
@@ -1210,18 +1223,18 @@ final class AppState: ObservableObject, @unchecked Sendable {
     /// Contents are the UNIX timestamp (seconds, float) of when recording
     /// started — useful for stale-flag detection after an unclean exit.
     ///
-    /// Path: `~/Library/Application Support/FreeFlow/is-recording`
-    /// (or `FreeFlow Dev/is-recording` when running the dev bundle).
+    /// Path: `~/Library/Application Support/Flowstate/is-recording`
+    /// (or `Flowstate Dev/is-recording` when running the dev bundle).
     static func recordingStateFlagURL() -> URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "FreeFlow"
+        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Flowstate"
         return appSupport.appendingPathComponent("\(appName)/is-recording")
     }
 
     /// Serial queue that owns every flag-file I/O so the recording
     /// start/stop hot path never blocks on disk.
     private static let recordingStateFlagQueue = DispatchQueue(
-        label: "com.zachlatta.freeflow.recording-state-flag"
+        label: "com.rheapatel.flowstate.recording-state-flag"
     )
 
     /// Write or clear the `is-recording` flag file. Called from the
@@ -1971,6 +1984,28 @@ final class AppState: ObservableObject, @unchecked Sendable {
         stopAndTranscribe()
     }
 
+    /// The Flow bar's X button: throw the recording away without pasting.
+    private func handleOverlayCancelButtonPressed() {
+        guard isRecording, activeRecordingTriggerMode == .toggle else { return }
+        cancelToggleShortcutSession()
+    }
+
+    /// Clicking the resting Flow bar starts a hands-free (toggle) dictation.
+    private func handleFlowBarActivated() {
+        guard hasCompletedSetup, !isRecording, !isTranscribing else { return }
+        toggleRecording()
+    }
+
+    var flowBarHint: FlowBarHint {
+        if hasEnabledHoldShortcut {
+            return FlowBarHint(prefix: "Click or hold", key: holdShortcut.displayName, suffix: "to start dictating")
+        }
+        if hasEnabledToggleShortcut {
+            return FlowBarHint(prefix: "Click or press", key: toggleShortcut.displayName, suffix: "to start dictating")
+        }
+        return FlowBarHint(prefix: "Click", key: "here", suffix: "to start dictating")
+    }
+
     private func cancelToggleShortcutSession() {
         guard pendingShortcutStartMode == .toggle || activeRecordingTriggerMode == .toggle else { return }
 
@@ -2389,13 +2424,13 @@ final class AppState: ObservableObject, @unchecked Sendable {
 
     private func beginCriticalDictationActivity() {
         guard !automaticTerminationDisabled else { return }
-        ProcessInfo.processInfo.disableAutomaticTermination("FreeFlow dictation in progress")
+        ProcessInfo.processInfo.disableAutomaticTermination("Flowstate dictation in progress")
         automaticTerminationDisabled = true
     }
 
     private func endCriticalDictationActivity() {
         guard automaticTerminationDisabled else { return }
-        ProcessInfo.processInfo.enableAutomaticTermination("FreeFlow dictation in progress")
+        ProcessInfo.processInfo.enableAutomaticTermination("Flowstate dictation in progress")
         automaticTerminationDisabled = false
     }
 

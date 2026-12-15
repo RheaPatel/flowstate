@@ -74,7 +74,7 @@ private func makeNotchContent<V: View>(
 
 // MARK: - Manager
 
-final class RecordingOverlayManager {
+final class NotchOverlayManager {
     private var overlayWindow: NSPanel?
     private let overlayState = RecordingOverlayState()
     private var lockedOverlayWidth: CGFloat?
