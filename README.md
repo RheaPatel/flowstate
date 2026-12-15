@@ -161,6 +161,10 @@ Flowstate is a fork of [FreeFlow](https://github.com/zachlatta/freeflow) by Zach
 
 Flowstate is an independent project and is not affiliated with Wispr Flow.
 
+## Also by me
+
+- **[Scam Check](https://chromewebstore.google.com/detail/scam-check/ngmgobmknfgomiacdodnhhcocebjjndb)**: a Chrome extension that checks a suspicious page, link or text for scams and tells you "likely scam", "looks fine" or "not sure", with the reason.
+
 ## License
 
 Licensed under the MIT license. See [LICENSE](LICENSE).
