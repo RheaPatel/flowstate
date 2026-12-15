@@ -22,6 +22,7 @@ struct FlowstateTests {
         AppTextInsertionDispatchTests.run()
         await TranscriptionServiceTests.run()
         await APIConfigurationDraftTests.run()
+        await MeetingCoreTests.run()
         print("FlowstateTests passed")
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 struct MenuBarView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject private var updateManager = UpdateManager.shared
+    @ObservedObject private var meetingManager = MeetingManager.shared
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -104,6 +105,14 @@ struct MenuBarView: View {
                 appState.toggleRecording()
             }
             .disabled(appState.isTranscribing)
+
+            Button(meetingManager.isRecording ? "Stop Meeting Notes" : "Start Meeting Notes") {
+                if meetingManager.isRecording {
+                    meetingManager.stop()
+                } else {
+                    meetingManager.start()
+                }
+            }
 
             if let hotkeyError = appState.hotkeyMonitoringErrorMessage {
                 Divider()

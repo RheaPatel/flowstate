@@ -28,13 +28,14 @@ final class HubRouter: ObservableObject {
     static let shared = HubRouter()
 
     enum Section: String, CaseIterable, Identifiable {
-        case home, dictionary, snippets, style
+        case home, meetings, dictionary, snippets, style
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
             case .home: return "Home"
+            case .meetings: return "Meetings"
             case .dictionary: return "Dictionary"
             case .snippets: return "Snippets"
             case .style: return "Style"
@@ -44,6 +45,7 @@ final class HubRouter: ObservableObject {
         var icon: String {
             switch self {
             case .home: return "house"
+            case .meetings: return "person.2.wave.2"
             case .dictionary: return "character.book.closed"
             case .snippets: return "scissors"
             case .style: return "paintbrush"
@@ -53,6 +55,7 @@ final class HubRouter: ObservableObject {
 
     @Published var section: Section = .home
     @Published var showsSettings = false
+    @Published var selectedMeetingID: UUID?
 }
 
 // MARK: - Hub
@@ -70,6 +73,7 @@ struct HubView: View {
                 Group {
                     switch router.section {
                     case .home: HomeView()
+                    case .meetings: MeetingsPage()
                     case .dictionary: DictionaryView()
                     case .snippets: SnippetsView()
                     case .style: StyleView()

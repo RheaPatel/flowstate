@@ -27,6 +27,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
+        let setupDone = appState.hasCompletedSetup
+        Task { @MainActor in
+            self.configureMeetings()
+            if setupDone { MeetingManager.shared.startDetection() }
+        }
+
         if !appState.hasCompletedSetup {
             showSetupWindow()
         } else {
@@ -42,6 +48,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+    }
+
+    @MainActor
+    private func configureMeetings() {
+        let meetings = MeetingManager.shared
+        let appState = appState
+        meetings.makeTranscriptionService = { try appState.makeTranscriptionService() }
+        meetings.summaryConfiguration = {
+            MeetingSummaryConfiguration(
+                apiKey: appState.apiKey,
+                baseURL: appState.apiBaseURL,
+                model: appState.postProcessingModel,
+                fallbackModel: appState.postProcessingFallbackModel
+            )
+        }
+        meetings.isDictating = { appState.isRecording }
+        meetings.onShowPanel = { id in MeetingWindowController.shared.showPanel(for: id) }
+        meetings.onShowDetectionPrompt = { app in MeetingWindowController.shared.showDetectionPrompt(appName: app) }
+        meetings.onHideDetectionPrompt = { MeetingWindowController.shared.hideDetectionPrompt() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -185,6 +210,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         appState.startAccessibilityPolling()
         appState.overlayManager.setIdleBarEnabled(true)
         Task { @MainActor in
+            MeetingManager.shared.startDetection()
             UpdateManager.shared.startPeriodicChecks()
         }
 

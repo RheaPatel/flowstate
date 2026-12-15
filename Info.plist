@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>Flowstate needs accessibility access to detect the text cursor position and paste transcribed text.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Flowstate records your Mac's audio during meetings you take notes on, so other people on the call are transcribed too.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Flowstate needs microphone access to transcribe your speech.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

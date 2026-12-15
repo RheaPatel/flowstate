@@ -15,6 +15,10 @@ that architecture unless the user explicitly approves a migration.
 - `Sources/AppContextService.swift`: foreground-app metadata and screenshots.
 - `Sources/ShortcutCore/`: shortcut models, matching, and session behavior.
 - `Sources/PipelineHistoryStore.swift`: local pipeline history.
+- `Sources/MeetingCore.swift`, `Sources/MeetingAudioCapture.swift`,
+  `Sources/MeetingManager.swift` and `Sources/MeetingViews.swift`: meeting
+  notes (mic + system-audio capture, chunked transcription, local meeting
+  storage, meeting detection, AI summaries, side panel and Meetings page).
 - `Sources/UpdateManager.swift`: update and release behavior.
 - `Sources/SettingsView.swift`, `Sources/SetupView.swift`, and other SwiftUI
   files: user interface.

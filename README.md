@@ -57,6 +57,7 @@ Then click **Open Settings** in Flowstate and turn the switch on yourself. macOS
 
 ## Features
 
+- **Meeting notes:** when Zoom, Meet, Teams, FaceTime or Slack starts using your mic, Flowstate offers to take notes. A side panel shows your own notes and a live transcript (you vs. others). When the call ends, AI combines both into a summary with key points, decisions and action items. Other people are captured through your Mac's audio (macOS 14.2+, System Audio Recording permission, never Screen Recording). Audio is never saved; meetings stay on your Mac.
 - **Custom shortcuts:** hold-to-talk and toggle shortcuts, plus double-tap to lock recording.
 - **Context-aware cleanup:** reads nearby app context so names and terms come out right.
 - **Edit mode:** highlight text and say how to change it ("make this shorter").
