@@ -657,7 +657,6 @@ final class AppState: ObservableObject, @unchecked Sendable {
     private var contextCaptureGeneration = UUID()
     private var contextCaptureTask: Task<AppContext?, Never>?
     private var capturedContext: AppContext?
-    private var hasShownScreenshotPermissionAlert = false
     private var audioDeviceObservers: [NSObjectProtocol] = []
     private var needsMicrophoneRefreshAfterRecording = false
     private let pipelineHistoryStore = PipelineHistoryStore()
@@ -1454,7 +1453,7 @@ final class AppState: ObservableObject, @unchecked Sendable {
         accessibilityTimer = nil
         hasAccessibility = AXIsProcessTrusted()
         hasScreenRecordingPermission = hasScreenCapturePermission()
-        if hasAccessibility && hasScreenRecordingPermission {
+        if hasAccessibility {
             return
         }
         accessibilityTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
@@ -1462,7 +1461,7 @@ final class AppState: ObservableObject, @unchecked Sendable {
                 guard let self else { return }
                 self.hasAccessibility = AXIsProcessTrusted()
                 self.hasScreenRecordingPermission = self.hasScreenCapturePermission()
-                if self.hasAccessibility && self.hasScreenRecordingPermission {
+                if self.hasAccessibility {
                     self.accessibilityTimer?.invalidate()
                     self.accessibilityTimer = nil
                 }
@@ -2261,37 +2260,12 @@ final class AppState: ObservableObject, @unchecked Sendable {
             manualCommandRequested: manualCommandRequested
         ) else { return false }
 
-        if resolvedIntent.isCommandMode && contextCaptureEnabled {
-            guard ensureScreenCaptureAccess() else { return false }
-            if let startedAt {
-                os_log(.info, log: recordingLog, "screen capture check passed: %.3fms", (CFAbsoluteTimeGetCurrent() - startedAt) * 1000)
-            }
-        } else {
-            hasScreenRecordingPermission = hasScreenCapturePermission()
-        }
+        // Screen Recording is optional: without it, context capture simply
+        // skips the screenshot and uses app metadata and selected text.
+        hasScreenRecordingPermission = hasScreenCapturePermission()
 
         currentSessionIntent = resolvedIntent
         overlayManager.setRecordingTriggerMode(triggerMode, animated: false)
-        return true
-    }
-
-    private func ensureScreenCaptureAccess() -> Bool {
-        let granted = hasScreenCapturePermission()
-        hasScreenRecordingPermission = granted
-        guard granted else {
-            let message = "Screen recording permission not granted. Enable in System Settings > Privacy & Security > Screen Recording."
-            errorMessage = message
-            statusText = "Screenshot Required"
-            activeRecordingTriggerMode = nil
-            shortcutCleanupSession.reset()
-            activeTextInsertionTarget = nil
-            currentSessionIntent = .dictation
-            shortcutSessionController.reset()
-            playAlertSound(named: "Basso")
-            showScreenshotPermissionAlert(message: message)
-            return false
-        }
-
         return true
     }
 
@@ -2451,7 +2425,6 @@ final class AppState: ObservableObject, @unchecked Sendable {
 
         isRecording = true
         statusText = "Starting..."
-        hasShownScreenshotPermissionAlert = false
         // Keep this recording's display preference fixed, including during startup silence.
         let showsRecordingTimer =
             RecordingTimerPreference.load(from: .standard)
@@ -3366,39 +3339,17 @@ final class AppState: ObservableObject, @unchecked Sendable {
 
     private func handleScreenshotCaptureIssue(_ message: String?) {
         guard let message, !message.isEmpty else {
-            hasShownScreenshotPermissionAlert = false
-            return
+                return
         }
 
         os_log(.error, "Screenshot capture issue: %{public}@", message)
 
-        if isScreenCapturePermissionError(message) && !hasShownScreenshotPermissionAlert {
+        if isScreenCapturePermissionError(message) {
+            // Optional permission: keep recording without a screenshot.
             hasScreenRecordingPermission = false
-            guard currentSessionIntent.isCommandMode else { return }
-            errorMessage = message
-            hasShownScreenshotPermissionAlert = true
-
-            // Permission errors are fatal — stop recording
-            tearDownRealtimeService()
-            audioRecorder.cancelRecording()
-            audioLevelCancellable?.cancel()
-            audioLevelCancellable = nil
-            contextCaptureTask?.cancel()
-            contextCaptureTask = nil
-            capturedContext = nil
-            isRecording = false
-            restoreAudioInterruptionIfNeeded()
-            shortcutSessionController.reset()
-            shortcutCleanupSession.reset()
-            activeRecordingTriggerMode = nil
-            activeTextInsertionTarget = nil
-            endCriticalDictationActivity()
-            statusText = "Screenshot Required"
-            overlayManager.dismiss()
-
-            playAlertSound(named: "Basso")
-            showScreenshotPermissionAlert(message: message)
+            return
         }
+
         // Non-permission errors (transient failures) — continue recording without context
     }
 
@@ -3406,21 +3357,6 @@ final class AppState: ObservableObject, @unchecked Sendable {
         let lowered = message.lowercased()
         return lowered.contains("screen recording permission not granted")
             || lowered.contains("requires screen recording permission")
-    }
-
-    private func showScreenshotPermissionAlert(message: String) {
-        let alert = NSAlert()
-        alert.messageText = "Screen Recording Permission Required"
-        alert.informativeText = "\(message)\n\n\(AppName.displayName) requires Screen Recording permission to capture screenshots for context-aware transcription.\n\nGo to System Settings > Privacy & Security > Screen Recording and enable \(AppName.displayName)."
-        alert.alertStyle = .critical
-        alert.addButton(withTitle: "Open System Settings")
-        alert.addButton(withTitle: "Dismiss")
-        alert.icon = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: nil)
-
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
-            openScreenCaptureSettings()
-        }
     }
 
     private func showScreenshotCaptureErrorAlert(message: String) {
