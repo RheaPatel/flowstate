@@ -36,7 +36,7 @@ Flowstate is a macOS app built with Swift and the macOS SDK. To build and test l
 ## Building
 
 ```bash
-make            # builds build/Flowstate Dev.app
+make            # builds build/Flowstate.app
 make run        # builds and opens the app
 ```
 

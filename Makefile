@@ -1,5 +1,5 @@
-APP_NAME ?= Flowstate Dev
-BUNDLE_ID ?= com.rheapatel.flowstate.dev
+APP_NAME ?= Flowstate
+BUNDLE_ID ?= com.rheapatel.flowstate
 BUILD_DIR = build
 APP_BUNDLE = $(BUILD_DIR)/$(APP_NAME).app
 CODESIGN_IDENTITY ?= Flowstate Dev

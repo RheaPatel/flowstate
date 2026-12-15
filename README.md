@@ -36,12 +36,24 @@ Prefer the original notch indicator? Settings → Flow Bar & Overlay → Menu ba
 Requires macOS 13+ and Xcode command line tools. No Xcode project, no packages: just `swiftc` and Make.
 
 ```bash
-make ARCH="$(uname -m)" CODESIGN_IDENTITY=-   # ad-hoc signed build in build/Flowstate Dev.app
-open "build/Flowstate Dev.app"
-make check                                     # type-check, tests, plist/YAML validation
+make                       # builds build/Flowstate.app
+open build/Flowstate.app
+make check                 # type-check, tests, plist/YAML validation
 ```
 
-Ad-hoc signing changes the app's identity on every rebuild, so macOS may ask for Accessibility and Microphone permission again. For day-to-day development, create a self-signed "Flowstate Dev" code-signing certificate in Keychain Access and run plain `make`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+### One-time: a signing certificate
+
+`make` signs with a code-signing identity named "Flowstate Dev". Create it once in Keychain Access: **Keychain Access → Certificate Assistant → Create a Certificate**, name it `Flowstate Dev`, set Identity Type to **Self Signed Root** and Certificate Type to **Code Signing**. It shows as "not trusted"; that's expected and signing still works.
+
+Always build with the same certificate. macOS ties Accessibility and Microphone permission to the app's signature, so an ad-hoc build (`CODESIGN_IDENTITY=-`) gets a new identity on every rebuild and loses its permissions.
+
+If onboarding stays stuck on Accessibility even though the switch looks on, the grant belongs to an older build. Reset it and grant it again:
+
+```bash
+tccutil reset Accessibility com.rheapatel.flowstate
+```
+
+Then click **Open Settings** in Flowstate and turn the switch on yourself. macOS ignores automated clicks on privacy switches.
 
 ## Features
 
