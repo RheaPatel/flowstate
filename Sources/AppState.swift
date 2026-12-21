@@ -218,6 +218,7 @@ final class AppState: ObservableObject, @unchecked Sendable {
     private let customSystemPromptStorageKey = "custom_system_prompt"
     private let customContextPromptStorageKey = "custom_context_prompt"
     private let instructionExecutionGuardEnabledStorageKey = "instruction_execution_guard_enabled"
+    private let localFallbackEnabledStorageKey = "local_fallback_enabled"
     private let customSystemPromptLastModifiedStorageKey = "custom_system_prompt_last_modified"
     private let customContextPromptLastModifiedStorageKey = "custom_context_prompt_last_modified"
     private let contextCaptureEnabledStorageKey = "context_capture_enabled"
@@ -450,6 +451,13 @@ final class AppState: ObservableObject, @unchecked Sendable {
                 capturedContext = nil
             }
         }
+    }
+
+    /// Use Apple's on-device models while the cloud provider is rate-limited
+    /// or out of credits. Settings changes it through
+    /// @AppStorage("local_fallback_enabled").
+    var localFallbackEnabled: Bool {
+        UserDefaults.standard.object(forKey: localFallbackEnabledStorageKey) as? Bool ?? true
     }
 
     @Published var instructionExecutionGuardEnabled: Bool {
@@ -1176,7 +1184,8 @@ final class AppState: ObservableObject, @unchecked Sendable {
             apiKey: resolvedTranscriptionAPIKey,
             baseURL: resolvedTranscriptionBaseURL,
             transcriptionModel: transcriptionModel,
-            language: resolvedTranscriptionLanguage
+            language: resolvedTranscriptionLanguage,
+            localFallback: localFallbackEnabled ? OnDeviceModels.makeLocalTranscriber() : nil
         )
     }
 
@@ -1335,7 +1344,8 @@ final class AppState: ObservableObject, @unchecked Sendable {
             baseURL: apiBaseURL,
             preferredModel: postProcessingModel,
             preferredFallbackModel: postProcessingFallbackModel,
-            instructionExecutionGuardEnabled: instructionExecutionGuardEnabled
+            instructionExecutionGuardEnabled: instructionExecutionGuardEnabled,
+            localCleanup: localFallbackEnabled ? OnDeviceModels.makeLocalCleanup() : nil
         )
         let capturedCustomVocabulary = customVocabulary
         let capturedCustomSystemPrompt = customSystemPrompt
@@ -2486,6 +2496,7 @@ final class AppState: ObservableObject, @unchecked Sendable {
         }
 
         startRealtimeStreamingIfEnabled()
+        prewarmOnDeviceSpeechIfLimited()
 
         // Start engine on background thread so UI isn't blocked
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -2904,7 +2915,8 @@ final class AppState: ObservableObject, @unchecked Sendable {
             baseURL: apiBaseURL,
             preferredModel: postProcessingModel,
             preferredFallbackModel: postProcessingFallbackModel,
-            instructionExecutionGuardEnabled: instructionExecutionGuardEnabled
+            instructionExecutionGuardEnabled: instructionExecutionGuardEnabled,
+            localCleanup: localFallbackEnabled ? OnDeviceModels.makeLocalCleanup() : nil
         )
 
             let activeRealtime = self.realtimeService
@@ -3047,7 +3059,8 @@ final class AppState: ObservableObject, @unchecked Sendable {
                                 self.scheduleOverlayDismissAfterFailureIndicator(after: 2.5)
                             } else {
                                 self.clearPendingOverlayDismissToken()
-                                if !self.showPostTranscriptionUpdateReminderIfNeeded() {
+                                if !self.showCloudLimitNoticeIfNeeded(),
+                                   !self.showPostTranscriptionUpdateReminderIfNeeded() {
                                     self.overlayManager.dismiss()
                                 }
                             }
@@ -3162,6 +3175,9 @@ final class AppState: ObservableObject, @unchecked Sendable {
 
     private func startRealtimeStreamingIfEnabled() {
         guard realtimeStreamingEnabled else { return }
+        // While the provider is limited, dictation goes on-device; don't open a
+        // stream that would be refused.
+        guard CloudLimitStore.shared.activeLimit(for: .transcription) == nil else { return }
         let trimmedBase = resolvedTranscriptionBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBase.isEmpty else {
             os_log(.info, log: recordingLog, "realtime streaming requested but base URL is empty — skipping")
@@ -3408,6 +3424,37 @@ final class AppState: ObservableObject, @unchecked Sendable {
 
     private func clearPendingOverlayDismissToken() {
         pendingOverlayDismissToken = nil
+    }
+
+    /// Loads the on-device speech model while the user is still talking, so
+    /// the first on-device transcription does not wait for it.
+    private func prewarmOnDeviceSpeechIfLimited() {
+        guard localFallbackEnabled,
+              CloudLimitStore.shared.activeLimit(for: .transcription) != nil else { return }
+        OnDeviceModels.prewarmSpeech(languageCode: resolvedTranscriptionLanguage)
+    }
+
+    /// After a dictation that ran on-device, tells the user once per limit
+    /// that the provider is limited and when it comes back.
+    @MainActor
+    private func showCloudLimitNoticeIfNeeded() -> Bool {
+        guard let limit = CloudLimitStore.shared.latestActiveLimit(), limit.isWorthShowing else { return false }
+        let shownKey = "cloud_limit_notice_shown_for"
+        let stamp = limit.recordedAt.timeIntervalSince1970
+        guard UserDefaults.standard.double(forKey: shownKey) != stamp else { return false }
+        UserDefaults.standard.set(stamp, forKey: shownKey)
+
+        let dismissToken = UUID()
+        pendingOverlayDismissToken = dismissToken
+        overlayManager.showNotice(localFallbackEnabled
+            ? CloudLimitFormatter.noticeLine(for: limit)
+            : CloudLimitFormatter.backLine(for: limit))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.pendingOverlayDismissToken == dismissToken else { return }
+            self.pendingOverlayDismissToken = nil
+            self.overlayManager.dismiss()
+        }
+        return true
     }
 
     @MainActor

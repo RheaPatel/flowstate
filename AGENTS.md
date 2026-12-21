@@ -19,6 +19,9 @@ that architecture unless the user explicitly approves a migration.
   `Sources/MeetingManager.swift` and `Sources/MeetingViews.swift`: meeting
   notes (mic + system-audio capture, chunked transcription, local meeting
   storage, meeting detection, AI summaries, side panel and Meetings page).
+- `Sources/CloudLimitCore.swift`, `Sources/OnDeviceModels.swift` and
+  `Sources/CloudLimitViews.swift`: provider rate-limit and credit tracking,
+  the on-device (Apple Speech and Foundation Models) fallback, and its UI.
 - `Sources/UpdateManager.swift`: update and release behavior.
 - `Sources/SettingsView.swift`, `Sources/SetupView.swift`, and other SwiftUI
   files: user interface.

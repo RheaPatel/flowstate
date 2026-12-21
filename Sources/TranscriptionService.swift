@@ -46,6 +46,12 @@ enum APIConfigurationSaveFlow {
 }
 
 class TranscriptionService {
+    /// Transcribes an audio file on this Mac. Used when the cloud provider is
+    /// rate-limited or out of credits. Arguments: the file and the language
+    /// code (nil for automatic).
+    typealias LocalTranscriber = @Sendable (URL, String?) async throws -> String
+    typealias Uploader = @Sendable (URLRequest, Data) async throws -> (Data, URLResponse)
+
     private static let modelsSupportingVerboseJSON: Set<String> = [
         // OpenAI's Whisper model supports segment metadata. The newer
         // gpt-4o-transcribe family only supports the plain JSON format.
@@ -60,6 +66,9 @@ class TranscriptionService {
     private let baseURL: URL
     private let transcriptionModel: String
     private let language: String?
+    private let localFallback: LocalTranscriber?
+    private let uploader: Uploader
+    private let limitStore: CloudLimitStore
     private var transcriptionResponseFormat: String {
         Self.responseFormat(forModel: transcriptionModel)
     }
@@ -72,8 +81,14 @@ class TranscriptionService {
         apiKey: String,
         baseURL: String = "https://api.groq.com/openai/v1",
         transcriptionModel: String = "whisper-large-v3",
-        language: String? = nil
+        language: String? = nil,
+        localFallback: LocalTranscriber? = nil,
+        limitStore: CloudLimitStore = .shared,
+        uploader: @escaping Uploader = { request, body in try await LLMAPITransport.upload(for: request, from: body) }
     ) throws {
+        self.localFallback = localFallback
+        self.limitStore = limitStore
+        self.uploader = uploader
         self.apiKey = apiKey
         self.baseURL = try Self.normalizedBaseURL(from: baseURL)
         let trimmedModel = transcriptionModel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -112,8 +127,27 @@ class TranscriptionService {
         }
     }
 
-    // Upload audio file, submit for transcription, poll until done, return text
+    /// Transcribes with the cloud provider, or on this Mac while the provider
+    /// is rate-limited or out of credits and a local fallback is available.
     func transcribe(fileURL: URL) async throws -> String {
+        if let localFallback, limitStore.activeLimit(for: .transcription) != nil {
+            return try await localFallback(fileURL, language)
+        }
+        do {
+            let text = try await transcribeWithCloud(fileURL: fileURL)
+            limitStore.clear(.transcription)
+            return text
+        } catch TranscriptionError.cloudLimitReached(let message) {
+            guard let localFallback else {
+                throw TranscriptionError.cloudLimitReached(message)
+            }
+            try Task.checkCancellation()
+            return try await localFallback(fileURL, language)
+        }
+    }
+
+    // Upload audio file, submit for transcription, poll until done, return text
+    private func transcribeWithCloud(fileURL: URL) async throws -> String {
         guard !Task.isCancelled else {
             throw CancellationError()
         }
@@ -184,7 +218,7 @@ class TranscriptionService {
         )
 
         do {
-            let (data, response) = try await LLMAPITransport.upload(for: request, from: body)
+            let (data, response) = try await uploader(request, body)
             return try validateTranscriptionResponse(data: data, response: response, fileURL: fileURL)
         } catch {
             let nsError = error as NSError
@@ -218,6 +252,13 @@ class TranscriptionService {
                 fileSizeBytes(for: fileURL),
                 responseBody
             )
+            if let limit = CloudLimitClassifier.limit(for: httpResponse, body: data) {
+                limitStore.record(limit, for: .transcription)
+                throw TranscriptionError.cloudLimitReached(Self.friendlyHTTPMessage(
+                    status: httpResponse.statusCode,
+                    host: baseURL.host
+                ))
+            }
             throw TranscriptionError.submissionFailed(Self.friendlyHTTPMessage(
                 status: httpResponse.statusCode,
                 host: baseURL.host
@@ -298,6 +339,8 @@ class TranscriptionService {
             return "Audio file too large for \(provider) (HTTP 413). Try a shorter recording."
         case 400:
             return "Provider rejected the request (HTTP 400). Check your model name and Base URL in Settings."
+        case 402:
+            return "Out of credits at \(provider) (HTTP 402). Add credits or upgrade your plan."
         case 429:
             return "Rate limit reached at \(provider) (HTTP 429). Wait a moment and try again."
         case 500..<600:
@@ -370,6 +413,8 @@ enum TranscriptionError: LocalizedError {
     case transcriptionTimedOut(TimeInterval)
     case pollFailed(String)
     case audioPreparationFailed(String)
+    /// The provider is rate-limited or out of credits.
+    case cloudLimitReached(String)
 
     var errorDescription: String? {
         switch self {
@@ -380,6 +425,7 @@ enum TranscriptionError: LocalizedError {
         case .transcriptionFailed(let msg): return "Transcription failed: \(msg)"
         case .pollFailed(let msg): return "Polling failed: \(msg)"
         case .audioPreparationFailed(let msg): return "Audio preparation failed: \(msg)"
+        case .cloudLimitReached(let msg): return msg
         }
     }
 }

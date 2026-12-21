@@ -4,6 +4,7 @@ struct MenuBarView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject private var updateManager = UpdateManager.shared
     @ObservedObject private var meetingManager = MeetingManager.shared
+    @ObservedObject private var cloudLimitMonitor = CloudLimitMonitor.shared
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -111,6 +112,24 @@ struct MenuBarView: View {
                     meetingManager.stop()
                 } else {
                     meetingManager.start()
+                }
+            }
+
+            if let limit = cloudLimitMonitor.limit {
+                Divider()
+                Text(LocalFallbackCopy.title(for: limit))
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 16)
+                Text(limit.kind == .rateLimited
+                     ? CloudLimitFormatter.backLine(for: limit)
+                     : "Add credits to switch back")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                if CloudProviderInfo.upgradeURL(forHost: limit.host) != nil {
+                    Button(LocalFallbackCopy.upgradeLabel(for: limit) + "…") {
+                        CloudLimitMonitor.openUpgradePage(for: limit)
+                    }
                 }
             }
 

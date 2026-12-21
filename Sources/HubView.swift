@@ -336,6 +336,8 @@ private struct HomeView: View {
                 StatsStrip(stats: stats)
             }
 
+            CloudLimitBanner()
+
             HeroCard(
                 keyName: appState.hasEnabledHoldShortcut
                     ? appState.holdShortcut.displayName

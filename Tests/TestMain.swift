@@ -24,6 +24,7 @@ struct FlowstateTests {
         await TranscriptionServiceTests.run()
         await APIConfigurationDraftTests.run()
         await MeetingCoreTests.run()
+        await CloudLimitTests.run()
         print("FlowstateTests passed")
     }
 }

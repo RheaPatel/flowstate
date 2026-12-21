@@ -118,6 +118,10 @@ Then your response would be ONLY the cleaned up text, so here your response is O
 "Hey, I just wanted to follow up on the meeting from yesterday. I think we should definitely move the deadline to next Friday because the design team still needs more time to finish the mockups. Let me know if that works for you. Thanks."</code></pre>
 </details>
 
+## When Groq runs out
+
+If your provider hits its rate limit or runs out of credits, Flowstate keeps working with Apple's on-device models (macOS 26 or later). Speech is transcribed by Apple's built-in speech model, and text is tidied up by the Apple Intelligence model when Apple Intelligence is turned on; otherwise the raw transcript is pasted. Nothing leaves your Mac. Home and the menu bar show when the provider is back, with a link to upgrade, and Flowstate switches back on its own. Turn this off in Settings → When Groq Runs Out.
+
 ## Using a Local Model
 
 Flowstate can use OpenAI-compatible local or self-hosted providers instead of Groq. In settings, configure the API base URL and model IDs for your local LLM provider, such as Ollama, LM Studio, or another OpenAI-compatible server. If your transcription backend uses a different endpoint from your LLM backend, set the transcription API URL separately.

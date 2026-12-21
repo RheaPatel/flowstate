@@ -155,6 +155,10 @@ final class RecordingOverlayManager {
         if usesFlowBar { flowBar.showUpdateAvailable(version: version) } else { notch.showUpdateAvailable(version: version) }
     }
 
+    func showNotice(_ text: String) {
+        if usesFlowBar { flowBar.showNotice(text) } else { notch.showError(text) }
+    }
+
     func dismiss() {
         // Always clear both so switching styles mid-session never strands one.
         notch.dismiss()
@@ -173,6 +177,8 @@ final class FlowBarState: ObservableObject {
         case transcribing
         case error(String?)
         case updateAvailable
+        /// A short informational message, e.g. that dictation ran on-device.
+        case notice(String)
     }
 
     static let historyLength = 8
@@ -203,6 +209,8 @@ final class FlowBarState: ObservableObject {
             return CGSize(width: 96, height: 32)
         case .updateAvailable:
             return CGSize(width: 172, height: 32)
+        case .notice(let text):
+            return CGSize(width: min(440, 44 + CGFloat(text.count) * 6.6), height: 32)
         }
     }
 
@@ -303,6 +311,10 @@ final class FlowBarManager {
 
     func showUpdateAvailable(version _: String) {
         onMain { self.present(.updateAvailable) }
+    }
+
+    func showNotice(_ text: String) {
+        onMain { self.present(.notice(text)) }
     }
 
     func dismiss() {
@@ -576,6 +588,7 @@ struct FlowBarView: View {
         case .initializing: return "Starting microphone"
         case .error: return "Dictation failed"
         case .updateAvailable: return "Update available"
+        case .notice(let text): return text
         default: return "Dictation bar"
         }
     }
@@ -615,6 +628,16 @@ struct FlowBarView: View {
                     .font(.system(size: 12, weight: .semibold))
             }
             .foregroundStyle(.white)
+        case .notice(let text):
+            HStack(spacing: 6) {
+                Image(systemName: "cpu")
+                    .font(.system(size: 12, weight: .semibold))
+                Text(text)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
         }
     }
 

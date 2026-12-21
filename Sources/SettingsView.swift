@@ -705,6 +705,9 @@ struct GeneralSettingsView: View {
                 SettingsCard("API Key", icon: "key.fill") {
                     apiKeySection
                 }
+                SettingsCard("When Groq Runs Out", icon: "cpu") {
+                    LocalFallbackSettingsSection()
+                }
                 SettingsCard("Output Language", icon: "globe") {
                     outputLanguageSection
                 }

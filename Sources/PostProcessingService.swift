@@ -10,6 +10,8 @@ enum PostProcessingError: LocalizedError {
     case emptyOutput
     case requestTimedOut(TimeInterval)
     case suspectedInstructionExecution
+    /// Every cloud model is rate-limited or out of credits.
+    case cloudUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -27,6 +29,8 @@ enum PostProcessingError: LocalizedError {
             "Post-processing timed out after \(Int(seconds))s"
         case .suspectedInstructionExecution:
             "Post-processing output looked like it answered the transcript instead of cleaning it"
+        case .cloudUnavailable:
+            "Every cleanup model is rate-limited or out of credits"
         }
     }
 }
@@ -38,6 +42,10 @@ struct PostProcessingResult {
 
 final class PostProcessingService {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    /// Cleans up a transcript on this Mac when the cloud models are
+    /// rate-limited or out of credits. Arguments: transcript, vocabulary
+    /// terms, output language (empty for none).
+    typealias LocalCleanup = @Sendable (String, [String], String) async throws -> String
 
     static let defaultSystemPrompt = """
 You are a literal dictation cleanup layer for short messages, email replies, prompts, and commands.
@@ -141,6 +149,8 @@ Behavior:
     private let preferredFallbackModel: String
     private let instructionExecutionGuardEnabled: Bool
     private let transport: Transport
+    private let localCleanup: LocalCleanup?
+    private let limitStore: CloudLimitStore
     private let defaultModel = "openai/gpt-oss-20b"
     private let defaultFallbackModel = "qwen/qwen3.8-27b"
     private let defaultModelReasoningEffort = "low"
@@ -156,8 +166,12 @@ Behavior:
         preferredModel: String = "",
         preferredFallbackModel: String = "",
         instructionExecutionGuardEnabled: Bool = true,
-        transport: @escaping Transport = { try await LLMAPITransport.data(for: $0) }
+        transport: @escaping Transport = { try await LLMAPITransport.data(for: $0) },
+        localCleanup: LocalCleanup? = nil,
+        limitStore: CloudLimitStore = .shared
     ) {
+        self.localCleanup = localCleanup
+        self.limitStore = limitStore
         self.apiKey = apiKey
         self.baseURL = baseURL
         self.preferredModel = preferredModel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -176,7 +190,94 @@ Behavior:
         contextSummaryProvider: (@Sendable () async -> String)? = nil
     ) async throws -> PostProcessingResult {
         let vocabularyTerms = mergedVocabularyTerms(rawVocabulary: customVocabulary)
+        do {
+            return try await postProcessWithCloud(
+                transcript: transcript,
+                context: context,
+                vocabularyTerms: vocabularyTerms,
+                customSystemPrompt: customSystemPrompt,
+                outputLanguage: outputLanguage,
+                dictationLanguage: dictationLanguage,
+                contextSummaryProvider: contextSummaryProvider
+            )
+        } catch {
+            guard Self.isCloudLimitError(error) else { throw error }
+            await recordCleanupLimitIfAllModelsCooling()
+            guard let localCleanup else { throw error }
+            return await cleanUpLocally(
+                transcript: transcript,
+                vocabularyTerms: vocabularyTerms,
+                outputLanguage: outputLanguage,
+                localCleanup: localCleanup
+            )
+        }
+    }
 
+    static func isCloudLimitError(_ error: Error) -> Bool {
+        switch error as? PostProcessingError {
+        case .cloudUnavailable, .rateLimited:
+            return true
+        case .requestFailed(let statusCode, _):
+            return statusCode == 429 || statusCode == 402
+        default:
+            return false
+        }
+    }
+
+    /// Runs the on-device model. Falls back to the raw transcript when the
+    /// model is unavailable, fails, or returns something that does not look
+    /// like a cleaned-up version of the input.
+    private func cleanUpLocally(
+        transcript: String,
+        vocabularyTerms: [String],
+        outputLanguage: String,
+        localCleanup: LocalCleanup
+    ) async -> PostProcessingResult {
+        let raw = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let translating = !outputLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard let output = try? await localCleanup(raw, vocabularyTerms, outputLanguage) else {
+            return PostProcessingResult(transcript: raw, prompt: "")
+        }
+        let tidied = OnDeviceCleanupPrompt.tidy(output)
+        guard OnDeviceCleanupPrompt.accepts(tidied, for: raw, translating: translating) else {
+            return PostProcessingResult(transcript: raw, prompt: "")
+        }
+        return PostProcessingResult(
+            transcript: tidied,
+            prompt: OnDeviceCleanupPrompt.instructions(vocabulary: vocabularyTerms, outputLanguage: outputLanguage)
+        )
+    }
+
+    /// Records a cleanup limit for the UI once every configured model is
+    /// cooling down, ending when the first of them is available again.
+    private func recordCleanupLimitIfAllModelsCooling() async {
+        let primary = resolvedPrimaryModel()
+        var models = [primary]
+        if let fallback = resolvedRetryModel(for: primary), fallback != primary {
+            models.append(fallback)
+        }
+        var expiries: [Date] = []
+        for model in models {
+            guard let expiry = await LLMCooldownManager.shared.cooldownExpiry(model) else { return }
+            expiries.append(expiry)
+        }
+        guard let until = expiries.min() else { return }
+        let host = URL(string: baseURL)?.host ?? ""
+        if let existing = limitStore.activeLimit(for: .cleanup), existing.kind == .outOfCredits {
+            return
+        }
+        limitStore.record(CloudLimit(kind: .rateLimited, host: host, until: until, recordedAt: Date()), for: .cleanup)
+    }
+
+    private func postProcessWithCloud(
+        transcript: String,
+        context: AppContext,
+        vocabularyTerms: [String],
+        customSystemPrompt: String,
+        outputLanguage: String,
+        dictationLanguage: String,
+        contextSummaryProvider: (@Sendable () async -> String)?
+    ) async throws -> PostProcessingResult {
         let timeoutSeconds = postProcessingTimeoutSeconds
         return try await withThrowingTaskGroup(of: PostProcessingResult.self) { group in
             group.addTask { [weak self] in
@@ -333,6 +434,10 @@ Behavior:
         // and return the raw transcript rather than send a doomed request. Reassigning primaryModel
         // keeps the call site below byte-identical to upstream.
         guard let availableModel = await LLMCooldownManager.shared.effectivePrimary(primaryModel, fallback: retryModel) else {
+            if localCleanup != nil {
+                throw PostProcessingError.cloudUnavailable
+            }
+            await recordCleanupLimitIfAllModelsCooling()
             return PostProcessingResult(transcript: transcript.trimmingCharacters(in: .whitespacesAndNewlines), prompt: "")
         }
         primaryModel = availableModel
@@ -583,6 +688,14 @@ Model: \(model)
         guard httpResponse.statusCode == 200 else {
             // For 429 responses, read how long the model is rate-limited from the headers so
             // the circuit breaker knows exactly when it becomes available again.
+            if let limit = CloudLimitClassifier.limit(for: httpResponse, body: data), limit.kind == .outOfCredits {
+                // Out of credits: every model on this account is unavailable, so cool this one
+                // down long enough that the next dictations go straight to the fallback.
+                limitStore.record(limit, for: .cleanup)
+                let wait = CloudLimitClassifier.outOfCreditsRecheckInterval
+                await LLMCooldownManager.shared.setCooldown(model, retryAfterSeconds: wait, persist: true)
+                throw PostProcessingError.rateLimited(model: model, retryAfter: wait)
+            }
             if httpResponse.statusCode == 429 {
                 // Register the cooldown here so BOTH the primary and the fallback attempt feed
                 // the breaker (the retry calls this same method), then surface the error.
@@ -593,6 +706,8 @@ Model: \(model)
             let message = String(data: data, encoding: .utf8) ?? ""
             throw PostProcessingError.requestFailed(httpResponse.statusCode, message)
         }
+
+        limitStore.clear(.cleanup)
 
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],
@@ -722,6 +837,14 @@ Model: \(model)
         guard httpResponse.statusCode == 200 else {
             // Same 429 handling as process(): register the cooldown for whichever model
             // (primary or fallback) hit the limit, then surface the error.
+            if let limit = CloudLimitClassifier.limit(for: httpResponse, body: data), limit.kind == .outOfCredits {
+                // Out of credits: every model on this account is unavailable, so cool this one
+                // down long enough that the next dictations go straight to the fallback.
+                limitStore.record(limit, for: .cleanup)
+                let wait = CloudLimitClassifier.outOfCreditsRecheckInterval
+                await LLMCooldownManager.shared.setCooldown(model, retryAfterSeconds: wait, persist: true)
+                throw PostProcessingError.rateLimited(model: model, retryAfter: wait)
+            }
             if httpResponse.statusCode == 429 {
                 let cooldown = LLMCooldownManager.rateLimitCooldown(from: httpResponse)
                 await LLMCooldownManager.shared.setCooldown(model, retryAfterSeconds: cooldown.seconds, persist: cooldown.isDaily)

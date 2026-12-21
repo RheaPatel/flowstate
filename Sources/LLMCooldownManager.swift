@@ -60,6 +60,14 @@ actor LLMCooldownManager {
         }
     }
 
+    /// When the model becomes available again, or nil when it is not cooling down.
+    func cooldownExpiry(_ model: String) -> Date? {
+        guard isInCooldown(model) else { return nil }
+        let inMemory = cooldowns[model]
+        let persisted = persistedExpiry(for: model)
+        return [inMemory, persisted].compactMap { $0 }.max()
+    }
+
     /// Returns an available model to use up-front, or nil when none is: the primary if it is not
     /// cooling down; otherwise the fallback if it exists and is itself not cooling down; otherwise
     /// nil, so the caller can skip a doomed request when BOTH models are rate-limited.
